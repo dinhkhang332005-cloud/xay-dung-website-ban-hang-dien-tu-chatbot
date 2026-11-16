@@ -13,6 +13,7 @@
     "@base-ui/react": "^1.9.0",
     "@hookform/resolvers": "^7.0.3",
     "@prisma/client": "^6.19.3",
+    "aos": "^2.3.4",
     "axios": "^1.21.0",
     "bcryptjs": "^3.0.3",
     "class-variance-authority": "^0.7.1",
@@ -30,6 +31,7 @@
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "^4",
+    "@types/aos": "^3.0.8",
     "@types/bcryptjs": "^2.4.6",
     "@types/node": "^20",
     "@types/react": "^19",

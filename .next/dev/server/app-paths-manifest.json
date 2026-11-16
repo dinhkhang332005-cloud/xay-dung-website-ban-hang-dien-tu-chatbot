@@ -1,6 +1,6 @@
 {
-  "/(auth)/register/page": "app/(auth)/register/page.js",
-  "/(user)/profile/page": "app/(user)/profile/page.js",
-  "/api/user/profile/route": "app/api/user/profile/route.js",
+  "/(shop)/products/page": "app/(shop)/products/page.js",
+  "/api/categories/route": "app/api/categories/route.js",
+  "/api/products/route": "app/api/products/route.js",
   "/page": "app/page.js"
 }

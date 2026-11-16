@@ -1,98 +1,126 @@
 "use client";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useAuthStore } from "@/stores/auth.store";
-import { LogOut, ShoppingCart, User as UserIcon } from "lucide-react";
+import { Cpu, LogOut, Search, ShoppingCart, User as UserIcon } from "lucide-react";
 
 const Header = () => {
-    const router = useRouter();
-    const {user, isHydrated,logout,initAuth} = useAuthStore();
+  const router = useRouter();
+  const pathname = usePathname();
+  const { user, isHydrated, logout, initAuth } = useAuthStore();
+  const [quickSearch, setQuickSearch] = useState("");
 
-    useEffect(()=>{
-        initAuth();
-    },[initAuth]);
+  useEffect(() => {
+    initAuth();
+  }, [initAuth]);
 
-    const handleLogout = ()=>{
-        logout();
-        router.push("/login");
-    }
+  const handleLogout = () => {
+    logout();
+    router.push("/login");
+  };
+
+  const handleQuickSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    const keyword = quickSearch.trim();
+    router.push(keyword ? `/products?search=${encodeURIComponent(keyword)}` : "/products");
+  };
+
+  const navLinkClass = (href: string) =>
+    `px-3 py-1.5 rounded-full text-sm font-medium transition ${
+      pathname === href
+        ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 shadow-sm"
+        : "text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800/70"
+    }`;
+
   return (
-    <header className="sticky top-0 z-50 w-full bg-white dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 shadow-sm">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-            <div className="flex items-center gap-8">
-                <Link href="/" className="text-xl font-extrabold tracking-tight text-blue-600 dark:text-blue-400 flex items-center gap-2">
-                <span className="text-2xl">⚡</span>
-                <span>ElectroStore</span>
-                </Link>
+    <header className="sticky top-0 z-50 w-full bg-white/80 dark:bg-zinc-950/80 backdrop-blur-xl border-b border-zinc-200/70 dark:border-zinc-800/70">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+        {/* Logo + Menu */}
+        <div className="flex items-center gap-6">
+          <Link href="/" className="flex items-center gap-2.5 font-extrabold text-lg tracking-tight text-zinc-900 dark:text-white">
+            <span className="p-1.5 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white shadow-md shadow-blue-500/25">
+              <Cpu size={18} />
+            </span>
+            <span>Electro<span className="text-blue-600">Store</span></span>
+          </Link>
 
-                <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-zinc-600 dark:text-zinc-300">
-                <Link href="/" className="hover:text-blue-600 dark:hover:text-blue-400 transition">
-                    Trang chủ
-                </Link>
-                <Link href="/products" className="hover:text-blue-600 dark:hover:text-blue-400 transition">
-                    Sản phẩm
-                </Link>
-                </nav>
+          <nav className="hidden md:flex items-center gap-1">
+            <Link href="/" className={navLinkClass("/")}>Trang chủ</Link>
+            <Link href="/products" className={navLinkClass("/products")}>Sản phẩm</Link>
+          </nav>
+        </div>
 
-            </div>
+        {/* Ô tìm kiếm nhanh ở giữa */}
+        <form onSubmit={handleQuickSearch} className="hidden lg:flex relative w-72">
+          <input
+            type="text"
+            value={quickSearch}
+            onChange={(e) => setQuickSearch(e.target.value)}
+            placeholder="Tìm MacBook, iPhone, Sony..."
+            className="w-full pl-9 pr-4 py-1.5 rounded-full bg-zinc-100/90 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:bg-white dark:focus:bg-zinc-950 transition"
+          />
+          <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" />
+        </form>
 
-        <div className="flex items-center gap-4">
-            <Link href="/cart" className="p-2 text-zinc-600 dark:text-zinc-300 hover:text-blue-600 transition relative">
-            <ShoppingCart size={22} />
+        {/* Giỏ hàng & Tài khoản */}
+        <div className="flex items-center gap-3">
+          <Link
+            href="/cart"
+            className="p-2 rounded-full text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-blue-600 transition relative"
+            title="Giỏ hàng"
+          >
+            <ShoppingCart size={20} />
           </Link>
 
           {!isHydrated ? (
-            <div className="w-24 h-8 bg-zinc-200 dark:bg-zinc-800 animate-pulse rounded-lg"></div>
+            <div className="w-24 h-8 bg-zinc-200 dark:bg-zinc-800 animate-pulse rounded-full"></div>
           ) : user ? (
-            /* 👉 ĐÃ ĐĂNG NHẬP: Hiện tên khách, vai trò và nút Đăng Xuất */
-            <div className="flex items-center gap-3">
-                            <Link
+            <div className="flex items-center gap-2">
+              <Link
                 href="/profile"
                 title="Xem hồ sơ cá nhân"
-                className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 hover:border-blue-500 transition"
+                className="flex items-center gap-2 pl-2 pr-3 py-1 rounded-full bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 hover:border-blue-500 transition"
               >
-                <UserIcon size={16} className="text-blue-600 dark:text-blue-400" />
-                <span className="text-sm font-semibold text-zinc-800 dark:text-zinc-200 max-w-[120px] truncate">
+                <span className="w-6 h-6 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 text-white text-xs font-bold flex items-center justify-center">
+                  {user.name ? user.name.charAt(0).toUpperCase() : <UserIcon size={12} />}
+                </span>
+                <span className="text-sm font-semibold text-zinc-800 dark:text-zinc-200 max-w-[110px] truncate">
                   {user.name || user.email}
                 </span>
-                {/* Huy hiệu vai trò */}
-                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300">
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300">
                   {user.role}
                 </span>
               </Link>
-              {/* NÚT BẤM ĐĂNG XUẤT (UC-06) */}
+
               <button
                 onClick={handleLogout}
                 title="Đăng xuất"
-                className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg transition"
+                className="p-2 text-zinc-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-full transition"
               >
-                <LogOut size={16} />
-                <span className="hidden sm:inline">Đăng xuất</span>
+                <LogOut size={18} />
               </button>
             </div>
           ) : (
-            /* 👉 CHƯA ĐĂNG NHẬP: Hiện 2 nút Đăng nhập & Đăng ký */
             <div className="flex items-center gap-2">
               <Link
                 href="/login"
-                className="px-3.5 py-1.5 text-sm font-medium text-zinc-700 dark:text-zinc-200 hover:text-blue-600 transition"
+                className="px-4 py-1.5 text-sm font-medium text-zinc-700 dark:text-zinc-200 hover:text-blue-600 transition"
               >
                 Đăng nhập
               </Link>
               <Link
                 href="/register"
-                className="px-3.5 py-1.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-sm transition"
+                className="px-4 py-1.5 text-sm font-semibold text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:opacity-90 rounded-full shadow-md shadow-blue-500/20 transition"
               >
                 Đăng ký
               </Link>
             </div>
           )}
         </div>
-
-        </div>
+      </div>
     </header>
-  )
-}
+  );
+};
 
-export default Header
+export default Header;
