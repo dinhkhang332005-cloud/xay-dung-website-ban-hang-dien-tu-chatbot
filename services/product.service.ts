@@ -1,5 +1,46 @@
 import prisma from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
+import {
+  CreateProductInput,
+  UpdateProductInput,
+  createProductSchema,
+} from "@/validations/product.schema";
+
+export interface ExcelProductRowInput {
+  rowNumber: number;
+  name: string;
+  category: string;
+  brand: string;
+  price: number;
+  originalPrice: number | null;
+  stockQuantity: number;
+  warrantyMonths: number;
+  images: string[];
+  specifications: Array<{ specKey: string; specValue: string }>;
+  description: string;
+  isFeatured: boolean;
+  isActive: boolean;
+}
+
+function slugifyVietnamese(input: string): string {
+  const slug = input
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "d")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+
+  return slug || `san-pham-${Date.now()}`;
+}
+
+const ADMIN_PRODUCT_INCLUDE = {
+  category: {
+    select: { id: true, name: true, slug: true },
+  },
+  specifications: true,
+} as const;
 
 export interface GetProductsParams {
   search?: string;
@@ -131,6 +172,309 @@ export class ProductService {
     }
 
     return formatProduct(product);
+  }
+
+  // Kiểm tra quyền ADMIN cho các thao tác quản lý kho & sản phẩm
+  async assertAdmin(adminId: string) {
+    const admin = await prisma.user.findUnique({
+      where: { id: adminId },
+      select: { id: true, role: true },
+    });
+
+    if (!admin || admin.role !== "ADMIN") {
+      throw new Error("FORBIDDEN");
+    }
+
+    return admin;
+  }
+
+  // 4. Admin lấy toàn bộ sản phẩm trong kho (bao gồm cả sản phẩm đang ẩn / hết hàng)
+  async getAdminProducts(adminId: string, search?: string) {
+    await this.assertAdmin(adminId);
+
+    const where: Prisma.ProductWhereInput = search?.trim()
+      ? {
+          OR: [
+            { name: { contains: search.trim(), mode: "insensitive" } },
+            { brand: { contains: search.trim(), mode: "insensitive" } },
+            { slug: { contains: search.trim(), mode: "insensitive" } },
+          ],
+        }
+      : {};
+
+    const products = await prisma.product.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      include: ADMIN_PRODUCT_INCLUDE,
+    });
+
+    return products.map(formatProduct);
+  }
+
+  // 5. Admin thêm sản phẩm mới vào kho kèm thông số kỹ thuật
+  async createProductByAdmin(input: CreateProductInput) {
+    await this.assertAdmin(input.adminId);
+
+    const category = await prisma.category.findUnique({
+      where: { id: input.categoryId },
+      select: { id: true },
+    });
+    if (!category) {
+      throw new Error("CATEGORY_NOT_FOUND");
+    }
+
+    const baseSlug = slugifyVietnamese(input.name);
+    const existingSlug = await prisma.product.findUnique({
+      where: { slug: baseSlug },
+      select: { id: true },
+    });
+    const slug = existingSlug ? `${baseSlug}-${Date.now().toString().slice(-5)}` : baseSlug;
+
+    const created = await prisma.product.create({
+      data: {
+        name: input.name,
+        slug,
+        description: input.description,
+        price: input.price,
+        originalPrice:
+          input.originalPrice && input.originalPrice > input.price
+            ? input.originalPrice
+            : null,
+        stockQuantity: input.stockQuantity,
+        brand: input.brand,
+        warrantyMonths: input.warrantyMonths,
+        isFeatured: input.isFeatured,
+        isActive: input.isActive,
+        images: input.images,
+        categoryId: input.categoryId,
+        specifications:
+          input.specifications.length > 0
+            ? {
+                create: input.specifications.map((s) => ({
+                  specKey: s.specKey,
+                  specValue: s.specValue,
+                })),
+              }
+            : undefined,
+      },
+      include: ADMIN_PRODUCT_INCLUDE,
+    });
+
+    return formatProduct(created);
+  }
+
+  // 6. Admin chỉnh sửa sản phẩm hoặc nhập thêm tồn kho
+  async updateProductByAdmin(productId: string, input: UpdateProductInput) {
+    await this.assertAdmin(input.adminId);
+
+    const existing = await prisma.product.findUnique({
+      where: { id: productId },
+      select: { id: true, price: true, stockQuantity: true },
+    });
+    if (!existing) {
+      throw new Error("PRODUCT_NOT_FOUND");
+    }
+
+    if (input.categoryId) {
+      const category = await prisma.category.findUnique({
+        where: { id: input.categoryId },
+        select: { id: true },
+      });
+      if (!category) {
+        throw new Error("CATEGORY_NOT_FOUND");
+      }
+    }
+
+    const nextStock =
+      typeof input.stockDelta === "number"
+        ? Math.max(0, existing.stockQuantity + input.stockDelta)
+        : input.stockQuantity;
+
+    const effectivePrice = input.price ?? Number(existing.price);
+    const nextOriginalPrice =
+      input.originalPrice === undefined
+        ? undefined
+        : input.originalPrice && input.originalPrice > effectivePrice
+        ? input.originalPrice
+        : null;
+
+    const updated = await prisma.$transaction(async (tx) => {
+      if (input.specifications !== undefined) {
+        await tx.productSpecification.deleteMany({
+          where: { productId },
+        });
+      }
+
+      return await tx.product.update({
+        where: { id: productId },
+        data: {
+          name: input.name,
+          categoryId: input.categoryId,
+          brand: input.brand,
+          description: input.description,
+          price: input.price,
+          originalPrice: nextOriginalPrice,
+          stockQuantity: nextStock,
+          warrantyMonths: input.warrantyMonths,
+          isFeatured: input.isFeatured,
+          isActive: input.isActive,
+          images: input.images,
+          specifications:
+            input.specifications !== undefined && input.specifications.length > 0
+              ? {
+                  create: input.specifications.map((s) => ({
+                    specKey: s.specKey,
+                    specValue: s.specValue,
+                  })),
+                }
+              : undefined,
+        },
+        include: ADMIN_PRODUCT_INCLUDE,
+      });
+    });
+
+    return formatProduct(updated);
+  }
+
+  // 7. Admin import hàng loạt sản phẩm từ các dòng Excel (tạo mới hoặc cộng dồn kho nếu trùng slug)
+  async importProductsFromRows(adminId: string, rows: ExcelProductRowInput[]) {
+    await this.assertAdmin(adminId);
+
+    const categories = await prisma.category.findMany({
+      select: { id: true, name: true, slug: true },
+    });
+
+    const categoryLookup = new Map<string, string>();
+    for (const cat of categories) {
+      categoryLookup.set(cat.slug.toLowerCase(), cat.id);
+      categoryLookup.set(cat.name.trim().toLowerCase(), cat.id);
+      categoryLookup.set(slugifyVietnamese(cat.name), cat.id);
+    }
+
+    let createdCount = 0;
+    let updatedCount = 0;
+    const errors: Array<{ rowNumber: number; name: string; reason: string }> = [];
+    const importedProducts: ReturnType<typeof formatProduct>[] = [];
+
+    for (const row of rows) {
+      const catKey = row.category.trim().toLowerCase();
+      const categoryId =
+        categoryLookup.get(catKey) || categoryLookup.get(slugifyVietnamese(row.category));
+
+      if (!categoryId) {
+        errors.push({
+          rowNumber: row.rowNumber,
+          name: row.name || "(Không tên)",
+          reason: `Danh mục "${row.category}" không tồn tại (VD hợp lệ: laptop, dien-thoai, tai-nghe, ban-phim-co).`,
+        });
+        continue;
+      }
+
+      const validation = createProductSchema.safeParse({
+        adminId,
+        name: row.name,
+        categoryId,
+        brand: row.brand,
+        description: row.description,
+        price: row.price,
+        originalPrice: row.originalPrice,
+        stockQuantity: row.stockQuantity,
+        warrantyMonths: row.warrantyMonths,
+        isFeatured: row.isFeatured,
+        isActive: row.isActive,
+        images: row.images,
+        specifications: row.specifications,
+      });
+
+      if (!validation.success) {
+        const firstErr = Object.values(validation.error.flatten().fieldErrors).flat()[0];
+        errors.push({
+          rowNumber: row.rowNumber,
+          name: row.name || "(Không tên)",
+          reason: firstErr || "Dữ liệu dòng chưa hợp lệ.",
+        });
+        continue;
+      }
+
+      const validData = validation.data;
+      const baseSlug = slugifyVietnamese(validData.name);
+      const existing = await prisma.product.findUnique({
+        where: { slug: baseSlug },
+        select: { id: true },
+      });
+
+      if (existing) {
+        const updated = await prisma.$transaction(async (tx) => {
+          if (validData.specifications.length > 0) {
+            await tx.productSpecification.deleteMany({
+              where: { productId: existing.id },
+            });
+          }
+
+          return await tx.product.update({
+            where: { id: existing.id },
+            data: {
+              categoryId: validData.categoryId,
+              brand: validData.brand,
+              description: validData.description,
+              price: validData.price,
+              originalPrice:
+                validData.originalPrice && validData.originalPrice > validData.price
+                  ? validData.originalPrice
+                  : null,
+              stockQuantity: { increment: validData.stockQuantity },
+              warrantyMonths: validData.warrantyMonths,
+              isFeatured: validData.isFeatured,
+              isActive: validData.isActive,
+              images: validData.images,
+              specifications:
+                validData.specifications.length > 0
+                  ? { create: validData.specifications }
+                  : undefined,
+            },
+            include: ADMIN_PRODUCT_INCLUDE,
+          });
+        });
+
+        updatedCount += 1;
+        importedProducts.push(formatProduct(updated));
+      } else {
+        const created = await prisma.product.create({
+          data: {
+            name: validData.name,
+            slug: baseSlug,
+            description: validData.description,
+            price: validData.price,
+            originalPrice:
+              validData.originalPrice && validData.originalPrice > validData.price
+                ? validData.originalPrice
+                : null,
+            stockQuantity: validData.stockQuantity,
+            brand: validData.brand,
+            warrantyMonths: validData.warrantyMonths,
+            isFeatured: validData.isFeatured,
+            isActive: validData.isActive,
+            images: validData.images,
+            categoryId: validData.categoryId,
+            specifications:
+              validData.specifications.length > 0
+                ? { create: validData.specifications }
+                : undefined,
+          },
+          include: ADMIN_PRODUCT_INCLUDE,
+        });
+
+        createdCount += 1;
+        importedProducts.push(formatProduct(created));
+      }
+    }
+
+    return {
+      createdCount,
+      updatedCount,
+      errors,
+      products: importedProducts,
+    };
   }
 }
 

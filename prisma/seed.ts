@@ -33,7 +33,7 @@ async function main() {
       name: "Điện thoại",
       slug: "dien-thoai",
       description: "Smartphone chính hãng Apple, Samsung, Xiaomi mới nhất",
-      imageUrl: "https://images.unsplash.com/photo-1695048133142-1a20484d2569?w=800",
+      imageUrl: "https://images.unsplash.com/photo-1510557880182-3d4d3cba35a5?w=800",
     },
     {
       name: "Tai nghe",
@@ -53,7 +53,7 @@ async function main() {
   for (const cat of categoriesData) {
     const created = await prisma.category.upsert({
       where: { slug: cat.slug },
-      update: {},
+      update: { imageUrl: cat.imageUrl },
       create: cat,
     });
     categoryMap[cat.slug] = created.id;
@@ -119,7 +119,7 @@ async function main() {
       warrantyMonths: 12,
       isFeatured: true,
       images: [
-        "https://images.unsplash.com/photo-1695048133142-1a20484d2569?w=800",
+        "https://images.unsplash.com/photo-1510557880182-3d4d3cba35a5?w=800",
       ],
       categoryId: categoryMap["dien-thoai"],
       specs: [
@@ -207,6 +207,11 @@ async function main() {
             create: specs,
           },
         },
+      });
+    } else {
+      await prisma.product.update({
+        where: { id: existing.id },
+        data: { images: item.images },
       });
     }
   }

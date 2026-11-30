@@ -3,20 +3,30 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuthStore } from "@/stores/auth.store";
+import { useCartStore } from "@/stores/cart.store";
 import { Cpu, LogOut, Search, ShoppingCart, User as UserIcon } from "lucide-react";
 
 const Header = () => {
   const router = useRouter();
-  const pathname = usePathname();
+  const pathname = usePathname(); // Dòng này bị thiếu đã được thêm lại
   const { user, isHydrated, logout, initAuth } = useAuthStore();
+  const { cart, fetchCart, resetCart } = useCartStore();
   const [quickSearch, setQuickSearch] = useState("");
 
   useEffect(() => {
     initAuth();
   }, [initAuth]);
 
+  // Tự động tải giỏ hàng mỗi khi người dùng đăng nhập vào hệ thống
+  useEffect(() => {
+    if (user?.id) {
+      fetchCart(user.id);
+    }
+  }, [user?.id, fetchCart]);
+
   const handleLogout = () => {
     logout();
+    resetCart(); // Dọn sạch giỏ hàng trên giao diện khi đăng xuất
     router.push("/login");
   };
 
@@ -48,6 +58,27 @@ const Header = () => {
           <nav className="hidden md:flex items-center gap-1">
             <Link href="/" className={navLinkClass("/")}>Trang chủ</Link>
             <Link href="/products" className={navLinkClass("/products")}>Sản phẩm</Link>
+            {user && (
+              <Link href="/orders" className={navLinkClass("/orders")}>Đơn hàng</Link>
+            )}
+            {user && (user.role === "ADMIN" || user.role === "SUPPORT") && (
+              <>
+                {user.role === "ADMIN" && (
+                  <Link href="/admin/products" className={navLinkClass("/admin/products")}>
+                    Kho sản phẩm
+                  </Link>
+                )}
+                <Link href="/admin/orders" className={navLinkClass("/admin/orders")}>
+                  Quản lý đơn
+                </Link>
+                <Link href="/admin/payments" className={navLinkClass("/admin/payments")}>
+                  Duyệt thanh toán
+                </Link>
+                <Link href="/admin/chat" className={navLinkClass("/admin/chat")}>
+                  CSKH Chat
+                </Link>
+              </>
+            )}
           </nav>
         </div>
 
@@ -55,6 +86,7 @@ const Header = () => {
         <form onSubmit={handleQuickSearch} className="hidden lg:flex relative w-72">
           <input
             type="text"
+            suppressHydrationWarning
             value={quickSearch}
             onChange={(e) => setQuickSearch(e.target.value)}
             placeholder="Tìm MacBook, iPhone, Sony..."
@@ -71,6 +103,12 @@ const Header = () => {
             title="Giỏ hàng"
           >
             <ShoppingCart size={20} />
+            {/* Quả cầu đỏ hiển thị số lượng món */}
+            {cart && cart.totalItems > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-extrabold flex items-center justify-center shadow-md animate-in zoom-in-50 duration-200">
+                {cart.totalItems > 99 ? "99+" : cart.totalItems}
+              </span>
+            )}
           </Link>
 
           {!isHydrated ? (

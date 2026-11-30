@@ -28,6 +28,7 @@ export interface ProductItem {
   brand: string;
   warrantyMonths: number;
   isFeatured: boolean;
+  isActive?: boolean;
   images: string[];
   category: {
     id: string;
@@ -65,5 +66,87 @@ export const productApi = {
     slug: string
   ): Promise<{ product: ProductItem & { reviews: any[] } }> => {
     return await axiosClient.get(`/api/products/${slug}`);
+  },
+
+  getAdminProducts: async (
+    adminId: string,
+    search?: string
+  ): Promise<{ products: ProductItem[] }> => {
+    return await axiosClient.get("/api/admin/products", {
+      params: search ? { adminId, search } : { adminId },
+    });
+  },
+
+  createAdminProduct: async (data: {
+    adminId: string;
+    name: string;
+    categoryId: string;
+    brand: string;
+    description: string;
+    price: number;
+    originalPrice?: number | null;
+    stockQuantity: number;
+    warrantyMonths: number;
+    isFeatured: boolean;
+    isActive: boolean;
+    images: string[];
+    specifications: Array<{ specKey: string; specValue: string }>;
+  }): Promise<{ message: string; product: ProductItem }> => {
+    return await axiosClient.post("/api/admin/products", data);
+  },
+
+  updateAdminProduct: async (
+    productId: string,
+    data: {
+      adminId: string;
+      name?: string;
+      categoryId?: string;
+      brand?: string;
+      description?: string;
+      price?: number;
+      originalPrice?: number | null;
+      stockQuantity?: number;
+      stockDelta?: number;
+      warrantyMonths?: number;
+      isFeatured?: boolean;
+      isActive?: boolean;
+      images?: string[];
+      specifications?: Array<{ specKey: string; specValue: string }>;
+    }
+  ): Promise<{ message: string; product: ProductItem }> => {
+    return await axiosClient.patch(`/api/admin/products/${productId}`, data);
+  },
+
+  uploadProductImage: async (
+    adminId: string,
+    file: File
+  ): Promise<{ message: string; url: string }> => {
+    const formData = new FormData();
+    formData.append("adminId", adminId);
+    formData.append("image", file);
+    return await axiosClient.post("/api/admin/products/upload", formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+  },
+
+  getExcelTemplateUrl: () => "/api/admin/products/template",
+
+  importProductsExcel: async (
+    adminId: string,
+    file: File
+  ): Promise<{
+    message: string;
+    createdCount: number;
+    updatedCount: number;
+    errors: Array<{ rowNumber: number; name: string; reason: string }>;
+    products: ProductItem[];
+  }> => {
+    const formData = new FormData();
+    formData.append("adminId", adminId);
+    formData.append("file", file);
+    return await axiosClient.post("/api/admin/products/import", formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+      timeout: 30000,
+    });
   },
 };

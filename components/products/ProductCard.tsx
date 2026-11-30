@@ -9,6 +9,12 @@ interface ProductCardProps {
   product: ProductItem;
 }
 
+const FALLBACK_PRODUCT_IMAGE =
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600"><rect width="800" height="600" fill="#f4f4f5"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="#71717a" font-family="sans-serif" font-size="28" font-weight="600">ElectroStore</text></svg>'
+  );
+
 const ProductCard = ({ product }: ProductCardProps) => {
   // Tính phần trăm giảm giá nếu có giá gốc
   const discountPercent =
@@ -24,8 +30,12 @@ const ProductCard = ({ product }: ProductCardProps) => {
       {/* Khung ảnh sản phẩm */}
       <div className="relative aspect-[4/3] w-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden">
         <img
-          src={product.images[0] || "https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=800"}
+          src={product.images[0] || FALLBACK_PRODUCT_IMAGE}
           alt={product.name}
+          onError={(e) => {
+            e.currentTarget.onerror = null;
+            e.currentTarget.src = FALLBACK_PRODUCT_IMAGE;
+          }}
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
         />
 
@@ -61,13 +71,13 @@ const ProductCard = ({ product }: ProductCardProps) => {
           {product.name}
         </h3>
 
-        {/* Tóm tắt 2 thông số kỹ thuật nổi bật (CPU, RAM...) */}
+        {/* Tóm tắt 2 thông số kỹ thuật nổi bật trên 1 dòng để các thẻ đều tăm tắp */}
         {product.specifications && product.specifications.length > 0 && (
-          <div className="flex flex-wrap gap-1.5 mt-2.5">
+          <div className="flex items-center gap-1.5 mt-2.5 overflow-hidden">
             {product.specifications.slice(0, 2).map((spec) => (
               <span
                 key={spec.id}
-                className="text-[11px] px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 truncate max-w-[140px]"
+                className="text-[11px] px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 truncate min-w-0"
                 title={`${spec.specKey}: ${spec.specValue}`}
               >
                 {spec.specValue}

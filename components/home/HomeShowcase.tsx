@@ -167,6 +167,11 @@ const HomeShowcase = () => {
               <img
                 src={cat.imageUrl || "https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=400"}
                 alt={cat.name}
+                onError={(e) => {
+                  e.currentTarget.onerror = null;
+                  e.currentTarget.src =
+                    "https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=400";
+                }}
                 className="w-16 h-16 rounded-xl object-cover shrink-0 bg-zinc-100 dark:bg-zinc-800 group-hover:scale-105 transition-transform"
               />
               <div className="min-w-0">

@@ -9,19 +9,30 @@ import { Loader2, Search, SlidersHorizontal, X } from "lucide-react";
 const ProductCatalog = () => {
   const searchParams = useSearchParams();
   const initialCategory = searchParams.get("category") || "";
+  const initialSearch = searchParams.get("search") || "";
 
   const [categories, setCategories] = useState<CategoryItem[]>([]);
   const [products, setProducts] = useState<ProductItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   // Các trạng thái bộ lọc
-  const [searchInput, setSearchInput] = useState("");
-  const [appliedSearch, setAppliedSearch] = useState("");
+  const [searchInput, setSearchInput] = useState(initialSearch);
+  const [appliedSearch, setAppliedSearch] = useState(initialSearch);
   const [selectedCategory, setSelectedCategory] = useState(initialCategory);
   const [sortBy, setSortBy] = useState<"newest" | "price_asc" | "price_desc">("newest");
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
+
+  // Đồng bộ bộ lọc khi URL query params thay đổi (VD: tìm kiếm từ thanh Header)
+  useEffect(() => {
+    const querySearch = searchParams.get("search") || "";
+    const queryCategory = searchParams.get("category") || "";
+    setSearchInput(querySearch);
+    setAppliedSearch(querySearch);
+    setSelectedCategory(queryCategory);
+    setPage(1);
+  }, [searchParams]);
 
   // Lấy danh sách danh mục 1 lần khi mở trang
   useEffect(() => {
