@@ -1,10 +1,19 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuthStore } from "@/stores/auth.store";
 import { useCartStore } from "@/stores/cart.store";
-import { Cpu, LogOut, Search, ShoppingCart, User as UserIcon } from "lucide-react";
+import { PERMISSION_DEFINITIONS, hasAdminPermission } from "@/lib/permissions";
+import {
+  ChevronDown,
+  Cpu,
+  LogOut,
+  Search,
+  ShieldCheck,
+  ShoppingCart,
+  User as UserIcon,
+} from "lucide-react";
 
 const Header = () => {
   const router = useRouter();
@@ -12,6 +21,26 @@ const Header = () => {
   const { user, isHydrated, logout, initAuth } = useAuthStore();
   const { cart, fetchCart, resetCart } = useCartStore();
   const [quickSearch, setQuickSearch] = useState("");
+  const [adminMenuOpen, setAdminMenuOpen] = useState(false);
+  const adminMenuRef = useRef<HTMLDivElement | null>(null);
+
+  const allowedAdminLinks = PERMISSION_DEFINITIONS.filter((def) =>
+    hasAdminPermission(user, def.key)
+  );
+
+  useEffect(() => {
+    setAdminMenuOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (adminMenuRef.current && !adminMenuRef.current.contains(event.target as Node)) {
+        setAdminMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutsideClick);
+    return () => document.removeEventListener("mousedown", handleOutsideClick);
+  }, []);
 
   useEffect(() => {
     initAuth();
@@ -61,23 +90,48 @@ const Header = () => {
             {user && (
               <Link href="/orders" className={navLinkClass("/orders")}>Đơn hàng</Link>
             )}
-            {user && (user.role === "ADMIN" || user.role === "SUPPORT") && (
-              <>
-                {user.role === "ADMIN" && (
-                  <Link href="/admin/products" className={navLinkClass("/admin/products")}>
-                    Kho sản phẩm
-                  </Link>
+            {user && allowedAdminLinks.length > 0 && (
+              <div className="relative" ref={adminMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => setAdminMenuOpen((prev) => !prev)}
+                  className={`px-3 py-1.5 rounded-full text-sm font-medium transition flex items-center gap-1.5 cursor-pointer ${
+                    pathname.startsWith("/admin")
+                      ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 shadow-sm"
+                      : "text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800/70"
+                  }`}
+                >
+                  <ShieldCheck size={15} />
+                  <span>Quản trị</span>
+                  <ChevronDown
+                    size={14}
+                    className={`transition-transform ${adminMenuOpen ? "rotate-180" : ""}`}
+                  />
+                </button>
+
+                {adminMenuOpen && (
+                  <div className="absolute left-0 mt-2 w-64 max-h-[75vh] overflow-y-auto rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-xl py-2 z-50">
+                    {allowedAdminLinks.map((item) => {
+                      const isActiveItem =
+                        pathname === item.href || pathname.startsWith(`${item.href}/`);
+                      return (
+                        <Link
+                          key={item.key}
+                          href={item.href}
+                          onClick={() => setAdminMenuOpen(false)}
+                          className={`block px-4 py-2 text-sm transition ${
+                            isActiveItem
+                              ? "bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 font-semibold"
+                              : "text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                          }`}
+                        >
+                          {item.label}
+                        </Link>
+                      );
+                    })}
+                  </div>
                 )}
-                <Link href="/admin/orders" className={navLinkClass("/admin/orders")}>
-                  Quản lý đơn
-                </Link>
-                <Link href="/admin/payments" className={navLinkClass("/admin/payments")}>
-                  Duyệt thanh toán
-                </Link>
-                <Link href="/admin/chat" className={navLinkClass("/admin/chat")}>
-                  CSKH Chat
-                </Link>
-              </>
+              </div>
             )}
           </nav>
         </div>

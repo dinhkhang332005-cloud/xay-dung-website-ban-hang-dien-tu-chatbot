@@ -1,10 +1,12 @@
 import prisma from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
+import { assertUserPermission } from "@/lib/server-permission";
 import {
   CreateProductInput,
   UpdateProductInput,
   createProductSchema,
 } from "@/validations/product.schema";
+import { CreateCategoryInput, UpdateCategoryInput } from "@/validations/category.schema";
 
 export interface ExcelProductRowInput {
   rowNumber: number;
@@ -38,6 +40,9 @@ function slugifyVietnamese(input: string): string {
 const ADMIN_PRODUCT_INCLUDE = {
   category: {
     select: { id: true, name: true, slug: true },
+  },
+  supplier: {
+    select: { id: true, code: true, name: true },
   },
   specifications: true,
 } as const;
@@ -174,18 +179,9 @@ export class ProductService {
     return formatProduct(product);
   }
 
-  // Kiểm tra quyền ADMIN cho các thao tác quản lý kho & sản phẩm
+  // Kiểm tra quyền quản lý kho & sản phẩm (ADMIN hoặc SUPPORT được cấp quyền PRODUCTS)
   async assertAdmin(adminId: string) {
-    const admin = await prisma.user.findUnique({
-      where: { id: adminId },
-      select: { id: true, role: true },
-    });
-
-    if (!admin || admin.role !== "ADMIN") {
-      throw new Error("FORBIDDEN");
-    }
-
-    return admin;
+    return await assertUserPermission(adminId, "PRODUCTS");
   }
 
   // 4. Admin lấy toàn bộ sản phẩm trong kho (bao gồm cả sản phẩm đang ẩn / hết hàng)
@@ -247,6 +243,7 @@ export class ProductService {
         isActive: input.isActive,
         images: input.images,
         categoryId: input.categoryId,
+        supplierId: input.supplierId || null,
         specifications:
           input.specifications.length > 0
             ? {
@@ -310,6 +307,8 @@ export class ProductService {
         data: {
           name: input.name,
           categoryId: input.categoryId,
+          supplierId:
+            input.supplierId === undefined ? undefined : input.supplierId || null,
           brand: input.brand,
           description: input.description,
           price: input.price,
@@ -475,6 +474,73 @@ export class ProductService {
       errors,
       products: importedProducts,
     };
+  }
+
+  // 8. Thêm loại hàng / danh mục mới
+  async createCategoryByAdmin(input: CreateCategoryInput) {
+    await assertUserPermission(input.adminId, "CATEGORIES");
+
+    const baseSlug = slugifyVietnamese(input.name);
+    const existing = await prisma.category.findUnique({
+      where: { slug: baseSlug },
+      select: { id: true },
+    });
+    const slug = existing ? `${baseSlug}-${Date.now().toString().slice(-4)}` : baseSlug;
+
+    return await prisma.category.create({
+      data: {
+        name: input.name,
+        slug,
+        description: input.description || null,
+        imageUrl: input.imageUrl || null,
+      },
+      include: {
+        _count: { select: { products: true } },
+      },
+    });
+  }
+
+  // 9. Sửa loại hàng / danh mục
+  async updateCategoryByAdmin(categoryId: string, input: UpdateCategoryInput) {
+    await assertUserPermission(input.adminId, "CATEGORIES");
+
+    const existing = await prisma.category.findUnique({
+      where: { id: categoryId },
+      select: { id: true },
+    });
+    if (!existing) {
+      throw new Error("CATEGORY_NOT_FOUND");
+    }
+
+    return await prisma.category.update({
+      where: { id: categoryId },
+      data: {
+        name: input.name,
+        description: input.description === undefined ? undefined : input.description || null,
+        imageUrl: input.imageUrl === undefined ? undefined : input.imageUrl || null,
+      },
+      include: {
+        _count: { select: { products: true } },
+      },
+    });
+  }
+
+  // 10. Xóa loại hàng (chặn nếu đang có sản phẩm thuộc loại này)
+  async deleteCategoryByAdmin(categoryId: string, adminId: string) {
+    await assertUserPermission(adminId, "CATEGORIES");
+
+    const category = await prisma.category.findUnique({
+      where: { id: categoryId },
+      include: { _count: { select: { products: true } } },
+    });
+    if (!category) {
+      throw new Error("CATEGORY_NOT_FOUND");
+    }
+    if (category._count.products > 0) {
+      throw new Error("CATEGORY_HAS_PRODUCTS");
+    }
+
+    await prisma.category.delete({ where: { id: categoryId } });
   }
 }
 

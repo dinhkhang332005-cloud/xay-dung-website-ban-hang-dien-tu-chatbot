@@ -2,7 +2,7 @@
 
 datasource db {
   provider = "postgresql"
-  // url      = env("DATABASE_URL")
+  url      = env("DATABASE_URL")
 }
 
 generator client {
@@ -30,17 +30,32 @@ model User {
   phoneNumber   String?   // Số điện thoại liên hệ
   address       String?   // Địa chỉ giao nhận hàng mặc định
   role          Role      @default(USER) // Vai trò mặc định là Khách hàng
+  isActive      Boolean   @default(true) // Tài khoản đang hoạt động hay tạm khóa
+  permissions   String[]  @default([]) // Danh sách quyền truy cập cấp riêng (nếu có)
   createdAt     DateTime  @default(now()) // Ngày tạo tài khoản
   updatedAt     DateTime  @updatedAt // Ngày cập nhật thông tin gần nhất
 
   // Các mối liên kết với dữ liệu khác của khách hàng này
-  orders        Order[]               // Danh sách các đơn hàng khách đã mua
-  cart          Cart?                 // Giỏ hàng hiện tại của khách
-  reviews       Review[]              // Các bài đánh giá sản phẩm do khách viết
-  chatSessions  ChatSession[]         // Lịch sử các cuộc trò chuyện tư vấn
-  behaviors     CustomerBehaviorLog[] // Nhật ký các lần xem sản phẩm để AI hiểu sở thích
+  orders           Order[]               // Danh sách các đơn hàng khách đã mua
+  cart             Cart?                 // Giỏ hàng hiện tại của khách
+  reviews          Review[]              // Các bài đánh giá sản phẩm do khách viết
+  chatSessions     ChatSession[]         // Lịch sử các cuộc trò chuyện tư vấn
+  behaviors        CustomerBehaviorLog[] // Nhật ký các lần xem sản phẩm để AI hiểu sở thích
+  createdImports   StockImport[]         @relation("ImportCreator")
+  confirmedImports StockImport[]         @relation("ImportConfirmer")
 
   @@map("nguoi_dung") // Tên bảng lưu trong cơ sở dữ liệu PostgreSQL
+}
+
+// Bảng cấu hình quyền mặc định theo từng vai trò
+model RolePermission {
+  id          String   @id @default(cuid())
+  role        Role     @unique
+  permissions String[] @default([])
+  description String?
+  updatedAt   DateTime @updatedAt
+
+  @@map("phan_quyen_vai_tro")
 }
 
 // ------------------------------------------------------------------------------
@@ -80,6 +95,8 @@ model Product {
   images         String[]  // Bộ sưu tập nhiều ảnh của sản phẩm
   categoryId     String    // Thuộc danh mục nào
   category       Category  @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  supplierId     String?   // Thuộc nhà cung cấp nào (tùy chọn)
+  supplier       Supplier? @relation(fields: [supplierId], references: [id], onDelete: SetNull)
 
   // Bảng con chứa thông số kỹ thuật chi tiết của đồ điện tử
   specifications ProductSpecification[]
@@ -87,13 +104,79 @@ model Product {
   cartItems      CartItem[]
   orderItems     OrderItem[]
   reviews        Review[]
+  importItems    StockImportItem[]
 
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
   @@index([name, brand])
   @@index([categoryId])
+  @@index([supplierId])
   @@map("san_pham")
+}
+
+// Bảng thông tin Nhà cung cấp / Nhà phân phối
+model Supplier {
+  id           String        @id @default(cuid())
+  code         String        @unique // Mã nhà cung cấp (VD: NCC-APPLE)
+  name         String        // Tên công ty / Nhà phân phối
+  contactName  String?       // Người đại diện liên hệ
+  phone        String?       // Số điện thoại liên hệ
+  email        String?       // Email liên hệ
+  address      String?       // Địa chỉ kho / văn phòng
+  taxCode      String?       // Mã số thuế
+  note         String?       @db.Text // Ghi chú hợp tác
+  isActive     Boolean       @default(true) // Đang hợp tác hay tạm ngưng
+  products     Product[]     // Các sản phẩm từ nhà cung cấp này
+  stockImports StockImport[] // Các phiếu nhập kho từ nhà cung cấp này
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@map("nha_cung_cap")
+}
+
+// Trạng thái phiếu nhập kho
+enum StockImportStatus {
+  DRAFT      // Phiếu tạm / Chờ xác nhận nhập kho
+  CONFIRMED  // Đã xác nhận nhập hàng (đã cộng vào tồn kho)
+  CANCELLED  // Đã hủy phiếu nhập
+}
+
+// Phiếu nhập kho từ Nhà cung cấp
+model StockImport {
+  id            String            @id @default(cuid())
+  code          String            @unique // Mã phiếu (VD: PN-20261206-001)
+  supplierId    String
+  supplier      Supplier          @relation(fields: [supplierId], references: [id])
+  createdById   String
+  createdBy     User              @relation("ImportCreator", fields: [createdById], references: [id])
+  confirmedById String?
+  confirmedBy   User?             @relation("ImportConfirmer", fields: [confirmedById], references: [id])
+  confirmedAt   DateTime?
+  status        StockImportStatus @default(DRAFT)
+  totalCost     Decimal           @db.Decimal(12, 2)
+  note          String?           @db.Text
+  items         StockImportItem[]
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  @@index([supplierId])
+  @@index([status])
+  @@map("phieu_nhap_kho")
+}
+
+// Chi tiết từng mặt hàng trong phiếu nhập kho
+model StockImportItem {
+  id          String      @id @default(cuid())
+  importId    String
+  stockImport StockImport @relation(fields: [importId], references: [id], onDelete: Cascade)
+  productId   String
+  product     Product     @relation(fields: [productId], references: [id])
+  quantity    Int
+  importPrice Decimal     @db.Decimal(12, 2)
+
+  @@unique([importId, productId])
+  @@map("chi_tiet_phieu_nhap")
 }
 
 // Bảng chi tiết thông số kỹ thuật (Đặc thù bắt buộc của đồ điện tử)

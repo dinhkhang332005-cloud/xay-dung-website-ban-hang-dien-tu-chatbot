@@ -3,6 +3,7 @@ import { ForgotPasswordInput, LoginInput, RegisterInput, ResetPasswordInput } fr
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { sendResetPasswordEmail } from "@/lib/mail";
+import { resolveEffectivePermissions } from "@/lib/permissions";
 
 export class AuthService {
     async registerUser(data : RegisterInput){
@@ -61,16 +62,35 @@ export class AuthService {
             throw new Error("INVALID_CREDENTIALS");
          }
 
+         if (!user.isActive) {
+            throw new Error("ACCOUNT_DISABLED");
+         }
+
          const isPasswordMatch = await bcrypt.compare(password, user.password);
          if (!isPasswordMatch) {
             throw new Error("INVALID_CREDENTIALS");
         }
+
+         const rolePerm =
+            user.role !== "USER"
+               ? await prisma.rolePermission.findUnique({
+                    where: { role: user.role },
+                    select: { permissions: true },
+                 })
+               : null;
+
+         const effectivePermissions = resolveEffectivePermissions(
+            user.role,
+            user.permissions,
+            rolePerm?.permissions
+         );
         
          return {
             id: user.id,
             name: user.name,
             email: user.email,
             role: user.role,
+            permissions: effectivePermissions,
             phoneNumber: user.phoneNumber,
             address: user.address,
          }

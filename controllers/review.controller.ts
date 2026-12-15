@@ -87,4 +87,41 @@ export const ReviewController = {
       );
     }
   },
+
+  // 3. GET /api/admin/reviews?adminId=...&rating=...&search=...: Quản lý đánh giá
+  getAllReviewsForAdmin: async (req: NextRequest) => {
+    try {
+      const adminId = req.nextUrl.searchParams.get("adminId");
+      const ratingParam = req.nextUrl.searchParams.get("rating");
+      const search = req.nextUrl.searchParams.get("search") || undefined;
+
+      if (!adminId) {
+        return NextResponse.json(
+          { message: "Vui lòng đăng nhập tài khoản quản trị!" },
+          { status: 401 }
+        );
+      }
+
+      const rating = ratingParam ? Number(ratingParam) : undefined;
+      const reviews = await reviewService.getAllReviewsForAdmin(adminId, {
+        rating,
+        search,
+      });
+      return NextResponse.json({ reviews }, { status: 200 });
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : "";
+      if (message === "FORBIDDEN" || message === "ACCOUNT_DISABLED") {
+        return NextResponse.json(
+          { message: "Bạn không có quyền truy cập Quản lý đánh giá!" },
+          { status: 403 }
+        );
+      }
+
+      console.error("Lỗi Controller Quản lý Đánh giá:", error);
+      return NextResponse.json(
+        { message: "Không thể tải danh sách đánh giá!" },
+        { status: 500 }
+      );
+    }
+  },
 };

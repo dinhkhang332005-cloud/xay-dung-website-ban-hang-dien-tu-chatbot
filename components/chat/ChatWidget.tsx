@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useAuthStore } from "@/stores/auth.store";
 import { ChatSessionData, chatApi } from "@/app/api_Client/chat.api";
@@ -67,30 +67,39 @@ const ChatWidget = () => {
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
-  const loadSession = useCallback(async () => {
-    try {
-      setIsLoadingSession((prev) => (session ? prev : true));
-      const storedSessionId =
-        typeof window !== "undefined" ? localStorage.getItem(CHAT_SESSION_KEY) || undefined : undefined;
-
-      const res = await chatApi.getSession(storedSessionId, user?.id);
-      setSession(res.session);
-      if (typeof window !== "undefined" && res.session?.id) {
-        localStorage.setItem(CHAT_SESSION_KEY, res.session.id);
-      }
-    } catch (error) {
-      console.error("Lỗi tải phiên chat:", error);
-    } finally {
-      setIsLoadingSession(false);
-    }
-  }, [user?.id, session]);
-
   // Tải phiên chat khi mở widget
   useEffect(() => {
-    if (isOpen && !session) {
-      loadSession();
-    }
-  }, [isOpen, session, loadSession]);
+    if (!isOpen || session) return;
+    let cancelled = false;
+
+    const initSession = async () => {
+      try {
+        const storedSessionId =
+          typeof window !== "undefined"
+            ? localStorage.getItem(CHAT_SESSION_KEY) || undefined
+            : undefined;
+
+        const res = await chatApi.getSession(storedSessionId, user?.id);
+        if (cancelled) return;
+
+        setSession(res.session);
+        if (typeof window !== "undefined" && res.session?.id) {
+          localStorage.setItem(CHAT_SESSION_KEY, res.session.id);
+        }
+      } catch (error) {
+        console.error("Lỗi tải phiên chat:", error);
+      } finally {
+        if (!cancelled) {
+          setIsLoadingSession(false);
+        }
+      }
+    };
+
+    void initSession();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, session, user?.id]);
 
   // Tự cuộn xuống tin nhắn mới nhất
   useEffect(() => {
@@ -364,7 +373,12 @@ const ChatWidget = () => {
       {/* Nút bong bóng mở Chatbox */}
       <button
         type="button"
-        onClick={() => setIsOpen((prev) => !prev)}
+        onClick={() => {
+          if (!isOpen && !session) {
+            setIsLoadingSession(true);
+          }
+          setIsOpen((prev) => !prev);
+        }}
         className="ml-auto flex items-center gap-2 px-4 py-3.5 rounded-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:opacity-95 text-white shadow-xl shadow-blue-600/30 transition-transform hover:scale-105 cursor-pointer"
         title="Mở Trợ lý AI ElectroStore"
       >

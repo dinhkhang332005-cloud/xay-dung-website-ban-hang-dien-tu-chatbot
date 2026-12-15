@@ -35,6 +35,11 @@ export interface ProductItem {
     name: string;
     slug: string;
   };
+  supplier?: {
+    id: string;
+    code: string;
+    name: string;
+  } | null;
   specifications: ProductSpec[];
 }
 
@@ -81,6 +86,7 @@ export const productApi = {
     adminId: string;
     name: string;
     categoryId: string;
+    supplierId?: string | null;
     brand: string;
     description: string;
     price: number;
@@ -101,6 +107,7 @@ export const productApi = {
       adminId: string;
       name?: string;
       categoryId?: string;
+      supplierId?: string | null;
       brand?: string;
       description?: string;
       price?: number;
@@ -147,6 +154,36 @@ export const productApi = {
     return await axiosClient.post("/api/admin/products/import", formData, {
       headers: { "Content-Type": "multipart/form-data" },
       timeout: 30000,
+    });
+  },
+
+  createAdminCategory: async (data: {
+    adminId: string;
+    name: string;
+    description?: string;
+    imageUrl?: string;
+  }): Promise<{ message: string; category: CategoryItem }> => {
+    return await axiosClient.post("/api/admin/categories", data);
+  },
+
+  updateAdminCategory: async (
+    categoryId: string,
+    data: {
+      adminId: string;
+      name?: string;
+      description?: string | null;
+      imageUrl?: string | null;
+    }
+  ): Promise<{ message: string; category: CategoryItem }> => {
+    return await axiosClient.patch(`/api/admin/categories/${categoryId}`, data);
+  },
+
+  deleteAdminCategory: async (
+    categoryId: string,
+    adminId: string
+  ): Promise<{ message: string }> => {
+    return await axiosClient.delete(`/api/admin/categories/${categoryId}`, {
+      params: { adminId },
     });
   },
 };

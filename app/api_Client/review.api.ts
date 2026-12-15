@@ -10,6 +10,13 @@ export interface ReviewItem {
   user?: {
     id: string;
     name?: string | null;
+    email?: string;
+  };
+  product?: {
+    id: string;
+    name: string;
+    slug: string;
+    brand: string;
   };
 }
 
@@ -31,6 +38,16 @@ export const reviewApi = {
   ): Promise<{ message: string }> => {
     return await axiosClient.delete(`/api/reviews/${reviewId}`, {
       params: { userId },
+    });
+  },
+
+  // Admin lấy toàn bộ đánh giá: GET /api/admin/reviews
+  getAdminReviews: async (
+    adminId: string,
+    params?: { rating?: number; search?: string }
+  ): Promise<{ reviews: ReviewItem[] }> => {
+    return await axiosClient.get("/api/admin/reviews", {
+      params: { adminId, ...params },
     });
   },
 };

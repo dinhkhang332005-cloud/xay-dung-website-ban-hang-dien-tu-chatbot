@@ -3,11 +3,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useAuthStore } from "@/stores/auth.store";
+import { hasAdminPermission } from "@/lib/permissions";
 import {
   CategoryItem,
   ProductItem,
   productApi,
 } from "@/app/api_Client/product.api";
+import { SupplierItem, supplierApi } from "@/app/api_Client/supplier.api";
 import { formatPrice } from "@/lib/utils";
 import {
   Boxes,
@@ -33,6 +35,7 @@ import {
 interface ProductFormState {
   name: string;
   categoryId: string;
+  supplierId: string;
   brand: string;
   description: string;
   price: string;
@@ -48,6 +51,7 @@ interface ProductFormState {
 const EMPTY_FORM = (defaultCategoryId = ""): ProductFormState => ({
   name: "",
   categoryId: defaultCategoryId,
+  supplierId: "",
   brand: "",
   description: "",
   price: "",
@@ -67,10 +71,11 @@ function extractErrorMessage(err: unknown, fallback: string): string {
 
 const AdminProductView = () => {
   const { user, isHydrated } = useAuthStore();
-  const isAdmin = Boolean(user && user.role === "ADMIN");
+  const isAdmin = hasAdminPermission(user, "PRODUCTS");
 
   const [products, setProducts] = useState<ProductItem[]>([]);
   const [categories, setCategories] = useState<CategoryItem[]>([]);
+  const [suppliers, setSuppliers] = useState<SupplierItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(
@@ -102,12 +107,14 @@ const AdminProductView = () => {
 
     try {
       setIsLoading(true);
-      const [prodRes, catRes] = await Promise.all([
+      const [prodRes, catRes, supRes] = await Promise.all([
         productApi.getAdminProducts(user.id),
         productApi.getCategories(),
+        supplierApi.getSuppliers(user.id, { forSelect: true }).catch(() => ({ suppliers: [] })),
       ]);
       setProducts(prodRes.products || []);
       setCategories(catRes.categories || []);
+      setSuppliers(supRes.suppliers || []);
     } catch (err: unknown) {
       setFeedback({
         type: "error",
@@ -154,6 +161,7 @@ const AdminProductView = () => {
     setForm({
       name: product.name,
       categoryId: product.category.id,
+      supplierId: product.supplier?.id || "",
       brand: product.brand,
       description: product.description,
       price: String(product.price),
@@ -231,6 +239,7 @@ const AdminProductView = () => {
           adminId: user.id,
           name: form.name,
           categoryId: form.categoryId,
+          supplierId: form.supplierId || null,
           brand: form.brand,
           description: form.description,
           price: priceNum,
@@ -251,6 +260,7 @@ const AdminProductView = () => {
           adminId: user.id,
           name: form.name,
           categoryId: form.categoryId,
+          supplierId: form.supplierId || null,
           brand: form.brand,
           description: form.description,
           price: priceNum,
@@ -556,6 +566,12 @@ const AdminProductView = () => {
                   <p className="text-xs text-zinc-500 dark:text-zinc-400">
                     {product.category.name} • Hãng: <strong>{product.brand}</strong> • Bảo hành{" "}
                     {product.warrantyMonths} tháng
+                    {product.supplier && (
+                      <span>
+                        {" "}
+                        • NCC: <strong>{product.supplier.name}</strong>
+                      </span>
+                    )}
                   </p>
 
                   <div className="flex flex-wrap items-center gap-3 pt-0.5 text-sm">
@@ -757,6 +773,24 @@ const AdminProductView = () => {
                     onChange={(e) => setForm((p) => ({ ...p, warrantyMonths: e.target.value }))}
                     className="w-full px-3.5 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-sm"
                   />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold mb-1">
+                    Nhà cung cấp (tùy chọn)
+                  </label>
+                  <select
+                    value={form.supplierId}
+                    onChange={(e) => setForm((p) => ({ ...p, supplierId: e.target.value }))}
+                    className="w-full px-3.5 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-sm"
+                  >
+                    <option value="">-- Không chọn / Tự nhập kho --</option>
+                    {suppliers.map((sup) => (
+                      <option key={sup.id} value={sup.id}>
+                        [{sup.code}] {sup.name}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 

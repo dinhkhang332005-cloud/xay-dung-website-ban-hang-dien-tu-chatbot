@@ -1,6 +1,7 @@
 import ExcelJS from "exceljs";
 import { ExcelProductRowInput, productService } from "@/services/product.service";
 import { createProductSchema, updateProductSchema } from "@/validations/product.schema";
+import { createCategorySchema, updateCategorySchema } from "@/validations/category.schema";
 import { mkdir, writeFile } from "fs/promises";
 import path from "path";
 import { NextRequest, NextResponse } from "next/server";
@@ -707,6 +708,124 @@ export const ProductController = {
       console.error("Lỗi Controller Import Excel:", error);
       return NextResponse.json(
         { message: "Không thể đọc file Excel lúc này. Vui lòng kiểm tra lại định dạng .xlsx!" },
+        { status: 500 }
+      );
+    }
+  },
+
+  // 10. POST /api/admin/categories: Tạo loại hàng mới
+  createCategoryByAdmin: async (req: NextRequest) => {
+    try {
+      const body = await req.json().catch(() => ({}));
+      const validation = createCategorySchema.safeParse(body);
+      if (!validation.success) {
+        const firstErr = Object.values(validation.error.flatten().fieldErrors).flat()[0];
+        return NextResponse.json(
+          { message: firstErr || "Thông tin loại hàng chưa hợp lệ!" },
+          { status: 400 }
+        );
+      }
+
+      const category = await productService.createCategoryByAdmin(validation.data);
+      return NextResponse.json(
+        { message: "Đã thêm loại hàng mới thành công!", category },
+        { status: 201 }
+      );
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : "";
+      if (message === "FORBIDDEN" || message === "ACCOUNT_DISABLED") {
+        return NextResponse.json(
+          { message: "Bạn không có quyền quản lý Loại hàng!" },
+          { status: 403 }
+        );
+      }
+      console.error("Lỗi Controller Tạo Loại hàng:", error);
+      return NextResponse.json(
+        { message: "Không thể tạo loại hàng lúc này!" },
+        { status: 500 }
+      );
+    }
+  },
+
+  // 11. PATCH /api/admin/categories/[id]: Sửa loại hàng
+  updateCategoryByAdmin: async (req: NextRequest, categoryId: string) => {
+    try {
+      const body = await req.json().catch(() => ({}));
+      const validation = updateCategorySchema.safeParse(body);
+      if (!validation.success) {
+        const firstErr = Object.values(validation.error.flatten().fieldErrors).flat()[0];
+        return NextResponse.json(
+          { message: firstErr || "Thông tin cập nhật loại hàng chưa hợp lệ!" },
+          { status: 400 }
+        );
+      }
+
+      const category = await productService.updateCategoryByAdmin(categoryId, validation.data);
+      return NextResponse.json(
+        { message: "Đã cập nhật loại hàng thành công!", category },
+        { status: 200 }
+      );
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : "";
+      if (message === "FORBIDDEN" || message === "ACCOUNT_DISABLED") {
+        return NextResponse.json(
+          { message: "Bạn không có quyền sửa Loại hàng!" },
+          { status: 403 }
+        );
+      }
+      if (message === "CATEGORY_NOT_FOUND") {
+        return NextResponse.json(
+          { message: "Không tìm thấy loại hàng!" },
+          { status: 404 }
+        );
+      }
+      console.error("Lỗi Controller Sửa Loại hàng:", error);
+      return NextResponse.json(
+        { message: "Không thể cập nhật loại hàng!" },
+        { status: 500 }
+      );
+    }
+  },
+
+  // 12. DELETE /api/admin/categories/[id]?adminId=...: Xóa loại hàng
+  deleteCategoryByAdmin: async (req: NextRequest, categoryId: string) => {
+    try {
+      const adminId = req.nextUrl.searchParams.get("adminId");
+      if (!adminId) {
+        return NextResponse.json(
+          { message: "Vui lòng đăng nhập tài khoản quản trị!" },
+          { status: 401 }
+        );
+      }
+
+      await productService.deleteCategoryByAdmin(categoryId, adminId);
+      return NextResponse.json(
+        { message: "Đã xóa loại hàng thành công!" },
+        { status: 200 }
+      );
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : "";
+      if (message === "FORBIDDEN" || message === "ACCOUNT_DISABLED") {
+        return NextResponse.json(
+          { message: "Bạn không có quyền xóa Loại hàng!" },
+          { status: 403 }
+        );
+      }
+      if (message === "CATEGORY_NOT_FOUND") {
+        return NextResponse.json(
+          { message: "Không tìm thấy loại hàng!" },
+          { status: 404 }
+        );
+      }
+      if (message === "CATEGORY_HAS_PRODUCTS") {
+        return NextResponse.json(
+          { message: "Loại hàng này đang chứa sản phẩm, không thể xóa!" },
+          { status: 400 }
+        );
+      }
+      console.error("Lỗi Controller Xóa Loại hàng:", error);
+      return NextResponse.json(
+        { message: "Không thể xóa loại hàng lúc này!" },
         { status: 500 }
       );
     }

@@ -60,6 +60,12 @@ export const  AuthController = {
                     { status: 401 } // 401 Unauthorized (Không được phép truy cập)
                 );
             }
+            if (error.message === "ACCOUNT_DISABLED") {
+                return NextResponse.json(
+                    { message: "Tài khoản của bạn đã bị tạm khóa. Vui lòng liên hệ Quản trị viên!" },
+                    { status: 403 }
+                );
+            }
             // Lỗi hệ thống máy chủ
             console.error("Lỗi Controller Đăng nhập:", error);
             return NextResponse.json(

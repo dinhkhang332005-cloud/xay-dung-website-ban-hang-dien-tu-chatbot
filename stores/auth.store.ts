@@ -1,11 +1,13 @@
 
 import {create} from "zustand"
+import { AdminPermissionKey } from "@/lib/permissions";
 
 export interface AuthUser {
     id:string;
     name : string;
     email:string;
     role :"USER"|"ADMIN"|"SUPPORT";
+    permissions?: AdminPermissionKey[];
     phoneNumber?: string | null;
     address?: string | null;
 }
